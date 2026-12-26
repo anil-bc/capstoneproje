@@ -17,8 +17,11 @@ MPIRUN="mpirun"; if mpirun --version 2>&1 | grep -qi "open.*mpi"; then MPIRUN="m
 REPS=${REPS:-3}
 STEPS=${STEPS:-30}
 PS=${PS:-"1 2 4 8"}
-run() { local p=$1; shift; python -m torch.distributed.run --standalone --nproc_per_node=$p \
-        src/train_ddp.py --steps $STEPS "$@" 2>&1 | grep '^{' | cut -c1-110 || true; }
+LOG=$(mktemp); FAILED=0
+run() { local p=$1; shift   # one training run; a failure is reported and counted, not hidden
+  if python -m torch.distributed.run --standalone --nproc_per_node=$p src/train_ddp.py --steps $STEPS "$@" >"$LOG" 2>&1
+  then grep '^{' "$LOG" | cut -c1-110
+  else echo "FAILED: P=$p $*"; grep -m3 Error "$LOG" || true; FAILED=$((FAILED + 1)); fi; }
 
 want e0 && { echo "== E0 exactness: data parallel equals single process =="
 for t in float64 float32; do for p in 2 4; do $MPIRUN -np $p python src/check_equivalence.py --dtype $t; done; done; }
@@ -48,7 +51,7 @@ for r in $(seq 1 $REPS); do for k in 1 2 4; do run 2 --mode ddp --accum $k --tag
 want e6 && { echo "== E6 straggler =="
 for ms in 0 50 100 200; do run 2 --mode ddp --straggle-rank 1 --straggle-ms $ms --tag e6; done; }
 want e7 && { echo "== E7 MPI all-reduce algorithms =="
-for r in $(seq 1 $REPS); do for p in 2 4 8; do $MPIRUN -np $p python src/mpi_allreduce_bench.py results/raw/allreduce.jsonl | grep fit || true; done; done; }
+for r in $(seq 1 $REPS); do for p in 2 4 8; do $MPIRUN -np $p python src/mpi_allreduce_bench.py results/raw/allreduce.jsonl | grep fit; done; done; }
 want e8 && { echo "== E8 MPI + PyTorch training =="
 for r in $(seq 1 $REPS); do for p in 2 4; do for a in mpi ring; do
   $MPIRUN -np $p python src/train_mpi.py --steps $STEPS --allreduce $a | grep '^{' | cut -c1-110
@@ -58,4 +61,5 @@ python -m torch.distributed.run --standalone --nproc_per_node=2 src/train_ddp.py
   --profile results/profile_naive_p2 --tag e9 --out results/raw/profile_runs.jsonl 2>&1 | grep '^{' | cut -c1-110 || true
 python -m torch.distributed.run --standalone --nproc_per_node=2 src/train_ddp.py --mode ddp --steps 12 \
   --profile results/profile_ddp_p2 --tag e9 --out results/raw/profile_runs.jsonl 2>&1 | grep '^{' | cut -c1-110 || true; }
-echo done
+echo "done, failed runs: $FAILED"
+[ "$FAILED" -eq 0 ]
