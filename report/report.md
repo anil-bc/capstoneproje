@@ -38,7 +38,7 @@ For a batch split into P equal shards, the average of the shard gradients equals
 
 FP64 agrees to machine precision, so the method and code are exact. The FP32 gap is rounding: numbers are added in a different order and training amplifies the difference. This test uses a small CNN without BatchNorm, whose statistics depend on the per-process batch.
 
-On the full CNN at P = 2, the baseline and DDP reached the same test accuracy after one epoch (38.5%) from the same seed. A run restarted from its epoch 1 checkpoint reached 61.8% after epoch 2.
+On the full CNN at P = 2, the baseline and DDP reached the same test accuracy after one epoch (38.5%) from the same seed.
 
 ## 3. Finding the bottlenecks
 
@@ -97,7 +97,15 @@ FP16 took 259 ms against 259 ms uncompressed at P = 2, and 537 against 542 ms at
 
 Delaying one rank by 200 ms made every step 207 ms longer (264 to 471 ms). A synchronous step is as slow as its slowest process, so one unhealthy node slows a whole cluster.
 
-## 6. Conclusions
+## 6. Failure and robustness tests
+
+15 automated scenarios cover correctness, learning, performance and failures; all pass (`report/SCENARIOS.md`). The main failure results:
+
+- **Killed worker:** with one of two processes killed mid-epoch, the job stopped, was restarted from its checkpoint at step 60, and ended at 38.49% accuracy, the same as an uninterrupted run.
+- **Automatic restart:** `torchrun --max-restarts=1` recovered from a killed worker without help.
+- **Fewer processes:** a checkpoint written by 2 processes resumed on 1.
+
+## 7. Conclusions
 
 1. Profile first. The biggest win was thread placement, not communication.
 2. Bucketing with overlap hid the synchronisation cost once P reached 4.
