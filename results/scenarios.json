@@ -1,0 +1,152 @@
+[
+ {
+  "id": "S01",
+  "group": "Correctness",
+  "title": "Data parallel equals one process (FP64)",
+  "why": "The core claim: splitting a batch must not change the answer.",
+  "rule": "Relative weight difference below 1e-12 after 100 steps, P = 2 and 4",
+  "passed": true,
+  "result": "relative difference 5.9e-16 (P=2), 5.9e-16 (P=4)",
+  "seconds": 18
+ },
+ {
+  "id": "S02",
+  "group": "Correctness",
+  "title": "Same test in FP32",
+  "why": "Shows the size of normal rounding drift, so it is not mistaken for a bug.",
+  "rule": "Difference above FP64 level but below 0.1",
+  "passed": true,
+  "result": "relative difference 0.032 (P=2), 0.030 (P=4)",
+  "seconds": 10
+ },
+ {
+  "id": "S03",
+  "group": "Correctness",
+  "title": "Our all-reduce algorithms give the right sums",
+  "why": "A wrong sum would silently corrupt training.",
+  "rule": "Parameter server, ring and recursive doubling match MPI_Allreduce at P = 2, 4, 8",
+  "passed": true,
+  "result": "all sums matched",
+  "seconds": 13
+ },
+ {
+  "id": "S04",
+  "group": "Correctness",
+  "title": "Process count that is not a power of two (P = 3)",
+  "why": "Real clusters lose nodes; 3, 5 or 6 workers are normal.",
+  "rule": "Benchmark and ring trainer finish; replicas identical",
+  "passed": true,
+  "result": "benchmark exit 0, replicas identical: True (recursive doubling is skipped)",
+  "seconds": 11
+ },
+ {
+  "id": "S05",
+  "group": "Correctness",
+  "title": "MPI + PyTorch trainer keeps replicas identical",
+  "why": "Ranks start with different random weights on purpose; the broadcast must fix that.",
+  "rule": "Weight checksum equal on all ranks for both all-reduce choices, P = 2 and 4",
+  "passed": true,
+  "result": "4 of 4 runs identical",
+  "seconds": 33
+ },
+ {
+  "id": "S06",
+  "group": "Learning",
+  "title": "Baseline and DDP learn the same",
+  "why": "An optimisation that hurts accuracy is not an optimisation.",
+  "rule": "Test accuracy within 1 point after one epoch, both above 25% (chance is 10%)",
+  "passed": true,
+  "result": "baseline 38.5%, DDP 38.5%",
+  "seconds": 359
+ },
+ {
+  "id": "S07",
+  "group": "Learning",
+  "title": "16-bit gradient compression still learns",
+  "why": "Halving the bytes loses precision.",
+  "rule": "Accuracy above 25% after one epoch with FP16 and with BF16",
+  "passed": true,
+  "result": "FP16 48.2%, BF16 48.4%",
+  "seconds": 357
+ },
+ {
+  "id": "S08",
+  "group": "Performance",
+  "title": "Too many threads per process",
+  "why": "The default on a shared server: every process grabs every core.",
+  "rule": "P = 4: threads = cores / P at least 1.3x faster than all cores per rank",
+  "passed": true,
+  "result": "1403 ms vs 732 ms per step: 1.92x faster",
+  "seconds": 47
+ },
+ {
+  "id": "S09",
+  "group": "Performance",
+  "title": "One slow worker (straggler)",
+  "why": "An overheating or busy node in a cluster.",
+  "rule": "Delaying one of two ranks by 200 ms adds 120 to 280 ms to every step",
+  "passed": true,
+  "result": "373 ms to 577 ms (+204 ms)",
+  "seconds": 28
+ },
+ {
+  "id": "S10",
+  "group": "Failure",
+  "title": "A worker is killed, then the job is restarted",
+  "why": "Spot instance reclaimed, out-of-memory kill, node reboot.",
+  "rule": "Job stops within 60 s with an error; the restart continues from the checkpoint and ends with the same accuracy as an uninterrupted run (within 0.1 point)",
+  "passed": true,
+  "result": "stopped 0 s after the kill; resumed at step 60; accuracy 38.49% vs 38.49% uninterrupted",
+  "seconds": 294
+ },
+ {
+  "id": "S11",
+  "group": "Failure",
+  "title": "Automatic restart",
+  "why": "Nobody is awake at 3 a.m. to restart the job.",
+  "rule": "torchrun --max-restarts=1 recovers from one killed worker without help and finishes the epoch",
+  "passed": true,
+  "result": "exit code 0, resumed by itself at step 60",
+  "seconds": 177
+ },
+ {
+  "id": "S12",
+  "group": "Failure",
+  "title": "Restart with a different number of processes",
+  "why": "After a failure fewer machines may be available.",
+  "rule": "Checkpoint written by 2 ranks resumes on 1 rank, continues inside the epoch and finishes",
+  "passed": true,
+  "result": "skipped 120 finished batches, accuracy 42.3%",
+  "seconds": 176
+ },
+ {
+  "id": "S13",
+  "group": "Failure",
+  "title": "Crash while a checkpoint is being written",
+  "why": "Power loss half-way through a save.",
+  "rule": "A damaged .tmp file is ignored and the previous checkpoint is used",
+  "passed": true,
+  "result": "resumed from the previous checkpoint",
+  "seconds": 13
+ },
+ {
+  "id": "S14",
+  "group": "Usability",
+  "title": "Dataset not downloaded",
+  "why": "First thing a reviewer may hit.",
+  "rule": "Runs on synthetic images and records synthetic = true",
+  "passed": true,
+  "result": "exit code 0, synthetic = True",
+  "seconds": 7
+ },
+ {
+  "id": "S15",
+  "group": "Usability",
+  "title": "A failing experiment is reported",
+  "why": "A hidden failure leaves a gap in the results that nobody notices.",
+  "rule": "run_all.sh prints FAILED and exits with an error when runs fail",
+  "passed": true,
+  "result": "4 failures reported, exit code 1",
+  "seconds": 11
+ }
+]
