@@ -1,0 +1,8 @@
+# pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.3
+numpy>=1.26
+pandas>=2.0
+matplotlib>=3.8
+tabulate>=0.9
+mpich>=4.2      # provides mpirun on Linux/WSL2; drop it if you use a system Open MPI
+mpi4py>=4.0
