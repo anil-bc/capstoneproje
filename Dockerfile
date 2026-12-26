@@ -8,4 +8,5 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 COPY src ./src
 COPY bench ./bench
+COPY tests ./tests
 CMD ["bash", "-c", "bash bench/run_all.sh && python bench/plots.py"]

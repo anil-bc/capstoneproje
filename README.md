@@ -8,6 +8,7 @@ written from scratch on MPI and compared with `MPI_Allreduce` and PyTorch DDP. T
 training is exact, profiles it, applies HPC optimisations and measures each one.
 
 **Full write-up:** [report/Capstone_Report.pdf](report/Capstone_Report.pdf)
+**Test scenarios:** [report/SCENARIOS.md](report/SCENARIOS.md), 15 of 15 passed
 
 ## Results (2-vCPU machine, medians of repeated runs)
 
@@ -44,6 +45,12 @@ bash bench/run_all.sh                 # all experiments (over an hour on 2 cores
 python bench/plots.py                 # results/summary.md and results/plots/
 ```
 
+Test every scenario (correctness, performance, crashes and restarts; about 25 minutes):
+
+```bash
+python tests/run_scenarios.py
+```
+
 Quick checks:
 
 ```bash
@@ -66,4 +73,5 @@ the medians do not mix two machines.
 | `src/train_mpi.py` | MPI + PyTorch trainer |
 | `src/train_ddp.py` | torch.distributed trainer with every optimisation switch, checkpoint/resume, profiler |
 | `bench/run_all.sh`, `bench/plots.py` | Experiments E0-E9 and figures |
+| `tests/run_scenarios.py`, `tests/make_doc.py` | 15 automated scenarios and the page generated from them |
 | `results/` | Raw measurements, summary tables, plots, profiler tables |
