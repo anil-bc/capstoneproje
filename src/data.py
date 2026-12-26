@@ -53,6 +53,7 @@ class ShardedLoader:
     def __init__(self, x, y, batch_size, rank, world, seed=0, flip=True):
         self.x, self.y, self.bs, self.rank, self.world, self.seed, self.flip = x, y, batch_size, rank, world, seed, flip
         self.epoch = 0
+        self.skip = 0  # batches to skip in the next epoch (mid-epoch resume)
         self.steps_per_epoch = (len(x) // world) // batch_size
 
     def set_epoch(self, e):
@@ -61,8 +62,13 @@ class ShardedLoader:
     def __iter__(self):
         g = torch.Generator().manual_seed(self.seed + self.epoch)
         idx = torch.randperm(len(self.x), generator=g)[self.rank::self.world]
+        skip, self.skip = self.skip, 0
         for s in range(self.steps_per_epoch):
             b = idx[s * self.bs:(s + 1) * self.bs]
+            if s < skip:
+                if self.flip:
+                    torch.rand(len(b), generator=g)  # keep the flip sequence aligned
+                continue
             xb = normalise(self.x[b])
             if self.flip:  # cheap augmentation: random horizontal flip
                 m = torch.rand(len(b), generator=g) < 0.5

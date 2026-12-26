@@ -65,6 +65,11 @@ def allreduce_mpi(x):
     return out
 
 
+ALGOS = [("ps", allreduce_ps), ("ring", allreduce_ring), ("rd", allreduce_rd), ("mpi", allreduce_mpi)]
+if P & (P - 1):  # recursive doubling only works for 2, 4, 8, ... ranks
+    ALGOS = [x for x in ALGOS if x[0] != "rd"]
+
+
 def timeit(fn, x, reps):
     fn(x); comm.Barrier()
     t0 = MPI.Wtime()
@@ -80,14 +85,14 @@ def main():
     # correctness check first
     x = rng.standard_normal(100_003).astype(np.float32)
     ref = allreduce_mpi(x)
-    for name, fn in [("ps", allreduce_ps), ("ring", allreduce_ring), ("rd", allreduce_rd)]:
+    for name, fn in [x for x in ALGOS if x[0] != "mpi"]:
         assert np.allclose(fn(x), ref, rtol=1e-4, atol=1e-4), name
     rows = []
     for kb in [4, 16, 64, 256, 1024, 4096, 16384, 32768]:
         n = kb * 1024 // 4
         x = rng.standard_normal(n).astype(np.float32)
         reps = max(3, min(200, int(2e7 // (kb * 1024))))
-        for name, fn in [("ps", allreduce_ps), ("ring", allreduce_ring), ("rd", allreduce_rd), ("mpi", allreduce_mpi)]:
+        for name, fn in ALGOS:
             t = timeit(fn, x, reps)
             rows.append({"P": P, "algo": name, "bytes": n * 4, "time_s": t,
                          "busbw_GBs": (2 * (P - 1) / P * n * 4 / t / 1e9) if P > 1 else None})

@@ -96,10 +96,11 @@ def make_compress_hook(dtype, world):
     return hook
 
 
-def save_ckpt(path, model, opt, step, epoch):
+def save_ckpt(path, model, opt, step, epoch, images_seen=0):
     sd = model.module.state_dict() if isinstance(model, DDP) else model.state_dict()
     tmp = path + ".tmp"
-    torch.save({"model": sd, "opt": opt.state_dict(), "step": step, "epoch": epoch}, tmp)
+    torch.save({"model": sd, "opt": opt.state_dict(), "step": step, "epoch": epoch,
+                "images_seen": images_seen, "rng": torch.get_rng_state()}, tmp)
     os.replace(tmp, path)  # atomic: a crash mid-write never corrupts the last good checkpoint
 
 
@@ -132,8 +133,11 @@ def main():
         ck = torch.load(a.ckpt, map_location="cpu")
         (model.module if isinstance(model, DDP) else model).load_state_dict(ck["model"])
         opt.load_state_dict(ck["opt"]); start_step, start_epoch = ck["step"], ck["epoch"]
+        # continue inside the epoch; counted in images, so the process count may change
+        loader.skip = ck["images_seen"] // (a.batch * world)
+        torch.set_rng_state(ck["rng"])  # same dropout masks as an uninterrupted run
         if rank == 0:
-            print(f"[resume] from step {start_step} epoch {start_epoch}", flush=True)
+            print(f"[resume] from step {start_step} epoch {start_epoch}, skipping {loader.skip} batches", flush=True)
 
     t_data = t_comp = t_comm = 0.0
     timed = 0
@@ -152,8 +156,8 @@ def main():
         for epoch in range(start_epoch, total_epochs):
             loader.set_epoch(epoch)
             model.train()
+            skipped, micro = loader.skip, 0
             it = iter(loader)
-            micro = 0
             while True:
                 t0 = time.perf_counter()
                 try:
@@ -179,7 +183,7 @@ def main():
                     opt.step(); opt.zero_grad(set_to_none=True)
                     step += 1
                     if a.ckpt and step % a.ckpt_every == 0 and rank == 0:
-                        save_ckpt(a.ckpt, model, opt, step, epoch)
+                        save_ckpt(a.ckpt, model, opt, step, epoch, (skipped + micro) * a.batch * world)
                 else:
                     t3 = t2
                 t4 = time.perf_counter()
@@ -234,7 +238,7 @@ def main():
             "params": n_params(model.module if isinstance(model, DDP) else model),
             "epochs": a.epochs, "test_acc": acc, "synthetic": bool(a.synthetic) or not os.path.exists(a.data),
         }
-        os.makedirs(os.path.dirname(a.out), exist_ok=True)
+        os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
         with open(a.out, "a") as f:
             f.write(json.dumps(rec) + "\n")
         print(json.dumps(rec), flush=True)
